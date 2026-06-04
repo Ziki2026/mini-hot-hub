@@ -1,0 +1,32 @@
+.footer {
+  margin-top: 40px;
+  padding-top: 24px;
+  border-top: 1px solid #e8e8e8;
+  text-align: center;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.line {
+  font-size: 13px;
+  line-height: 1.8;
+  color: #888;
+}
+
+.line + .line {
+  margin-top: 6px;
+}
+
+.link {
+  color: #666;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.link:hover {
+  color: #333;
+}

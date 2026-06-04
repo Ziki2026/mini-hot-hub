@@ -1,0 +1,261 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 8%);
+  overflow: hidden;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 16px 12px;
+  border-top: 3px solid var(--platform-color);
+}
+
+.headerText {
+  min-width: 0;
+}
+
+.sourceName {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: #222;
+  line-height: 1.3;
+}
+
+.listName {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: #888;
+  line-height: 1.4;
+}
+
+.staleBanner {
+  margin: 0;
+  padding: 8px 16px;
+  font-size: 12px;
+  color: #b26a00;
+  background: #fff8eb;
+  border-bottom: 1px solid #ffe8bf;
+}
+
+.list {
+  flex: 1;
+  margin: 0;
+  padding: 4px 0 8px;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.item:last-child {
+  border-bottom: none;
+}
+
+.rank {
+  flex-shrink: 0;
+  width: 22px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #999;
+  text-align: center;
+}
+
+.itemTop1 .rank {
+  color: #f5222d;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.itemTop2 .rank {
+  color: #ff8200;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.itemTop3 .rank {
+  color: #faad14;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.itemTop1 .titleLink {
+  font-weight: 600;
+  color: #222;
+}
+
+.itemTop2 .titleLink {
+  font-weight: 600;
+  color: #333;
+}
+
+.itemTop3 .titleLink {
+  font-weight: 500;
+  color: #333;
+}
+
+.itemMain {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.titleLink {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  line-height: 1.5;
+  color: #333;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 0.15s ease;
+}
+
+.titleLink:hover {
+  color: var(--platform-color);
+}
+
+.heat {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: #999;
+}
+
+.footer {
+  margin-top: auto;
+  padding: 12px 16px 16px;
+  font-size: 12px;
+  color: #999;
+  border-top: 1px solid #f0f0f0;
+}
+
+.errorBody {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 32px 20px;
+}
+
+.error,
+.empty {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #888;
+  text-align: center;
+}
+
+.empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 20px;
+}
+
+.retryButton {
+  padding: 8px 20px;
+  font-size: 14px;
+  color: var(--platform-color, #333);
+  background: #fff;
+  border: 1px solid var(--platform-color, #ddd);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.retryButton:hover {
+  color: #fff;
+  background: var(--platform-color, #333);
+}
+
+.skeletonBlock {
+  background: linear-gradient(90deg, #f0f0f0 25%, #e8e8e8 50%, #f0f0f0 75%);
+  background-size: 200% 100%;
+  border-radius: 4px;
+  animation: shimmer 1.4s ease infinite;
+}
+
+.skeletonHeader {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+}
+
+.skeletonIcon {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+
+.skeletonTextGroup {
+  flex: 1;
+}
+
+.skeletonTitle {
+  width: 72px;
+  height: 18px;
+}
+
+.skeletonSubtitle {
+  width: 48px;
+  height: 14px;
+  margin-top: 6px;
+}
+
+.skeletonList {
+  margin: 0;
+  padding: 0 16px;
+  list-style: none;
+}
+
+.skeletonRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+}
+
+.skeletonRank {
+  width: 22px;
+  height: 14px;
+}
+
+.skeletonLine {
+  flex: 1;
+  height: 14px;
+}
+
+.skeletonFooter {
+  width: 96px;
+  height: 12px;
+  margin: 8px 16px 16px;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+
+  100% {
+    background-position: -200% 0;
+  }
+}
