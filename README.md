@@ -1,0 +1,170 @@
+# 今日热搜（mini-hot-hub）
+
+聚合微博、知乎、B 站热搜 Top 10 的只读展示页。**学习项目，仅供非商用**。
+
+仓库分为两部分：
+
+| 目录 | 说明 | 技术栈 | 默认端口 |
+|------|------|--------|----------|
+| `client/` | 前端首页 | React + TypeScript + Vite | 5173 |
+| `server/` | 后端 API | Node.js + Express + TypeScript | 3001 |
+
+---
+
+## 环境要求
+
+- Node.js 18+（建议 18 或 20 LTS）
+- npm 9+
+
+---
+
+## 1. 安装依赖
+
+前端与后端依赖分开管理，需分别安装。
+
+```bash
+# 安装后端依赖
+cd server
+npm install
+
+# 安装前端依赖
+cd ../client
+npm install
+```
+
+### 环境变量（可选）
+
+两端均提供 `.env.example`，按需复制为 `.env`：
+
+```bash
+# server/.env
+PORT=3001
+
+# client/.env
+VITE_API_BASE_URL=        # 开发留空，走 Vite 代理；生产填后端地址
+VITE_GITHUB_REPO_URL=     # 可选，页脚 GitHub 链接
+```
+
+> 开发环境无需配置即可运行：后端默认监听 3001，前端通过 Vite 代理访问。
+
+---
+
+## 2. 同时启动前后端
+
+需要**两个终端**，分别启动后端和前端。
+
+**终端 A — 后端（3001）**
+
+```bash
+cd server
+npm run dev
+```
+
+启动成功会输出：`Server listening on http://localhost:3001`，并打印每条请求日志。
+
+**终端 B — 前端（5173）**
+
+```bash
+cd client
+npm run dev
+```
+
+启动成功后打开浏览器访问：**http://localhost:5173/**
+
+前端请求 `/api/*` 会经 Vite 代理转发到后端 `http://localhost:3001`，因此**必须先/同时启动后端**，否则页面会进入错误态。
+
+### 可用接口
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/health` | 健康检查 |
+| GET | `/api/hot` | 一次返回三平台聚合数据 `{ platforms: [...] }` |
+| GET | `/api/hot/:source` | 单平台（`weibo` / `zhihu` / `bilibili`） |
+
+> 数据当前为 Mock；后续里程碑接入真实抓取与缓存。
+
+---
+
+## 3. 构建与生产启动
+
+```bash
+# 后端：编译到 dist 后启动
+cd server
+npm run build
+npm start
+
+# 前端：构建静态产物到 dist
+cd ../client
+npm run build
+npm run preview   # 本地预览构建产物
+```
+
+生产环境前端与后端分别部署（Vercel + Railway），前端通过 `VITE_API_BASE_URL` 在**构建时**写入后端地址，浏览器跨域直连后端，需后端 CORS 放行前端域名。
+
+---
+
+## 常见问题（FAQ）
+
+### 端口被占用
+
+启动报 `EADDRINUSE`（后端 3001），或 Vite 提示 `Port 5173 is in use, trying another one...` 自动改用 5174。
+
+**查找并结束占用进程：**
+
+Windows（PowerShell）：
+
+```powershell
+# 查出占用端口的 PID（以 3001 为例）
+netstat -ano | findstr ":3001"
+# 结束该进程
+taskkill /PID <PID> /F
+```
+
+macOS / Linux：
+
+```bash
+lsof -i :3001
+kill -9 <PID>
+```
+
+也可改用其它端口：
+
+- 后端：设置环境变量 `PORT=3002` 再启动。
+- 前端：`npm run dev -- --port 5174`。若前端端口变了，后端 CORS 白名单也要同步（见下一条）。
+
+### 代理不生效 / 接口报错
+
+典型表现：浏览器 Network 里 `/api/hot/...` 返回 **ECONNREFUSED**、404 或一直 pending，卡片进入错误态。
+
+逐项排查：
+
+1. **后端没启动**：最常见原因。确认终端 A 的 `npm run dev` 在运行、已输出 `Server listening on http://localhost:3001`。直接访问 http://localhost:3001/api/health 应返回 `{"status":"ok"}`。
+2. **代理目标端口不匹配**：`client/vite.config.ts` 中 `server.proxy['/api'].target` 必须与后端实际端口一致（默认 `http://localhost:3001`）。若改过后端 `PORT`，这里也要改。
+3. **改了配置没重启**：`vite.config.ts` 的修改需要**重启** `npm run dev` 才生效（HMR 不会重载代理配置）。
+4. **前端用了绝对地址绕过代理**：开发环境应让 `VITE_API_BASE_URL` 留空，使请求走相对路径 `/api/...` 经代理；填了地址会直连后端从而触发跨域。
+5. **CORS 报错（跨域）**：开发同源代理一般不触发。若前端端口非 5173，后端 `src/index.ts` 的 CORS `origin` 需加入该地址。
+
+### 依赖安装失败 / 找不到模块
+
+确认是在 `client/` 和 `server/` **各自目录**下执行 `npm install`（本仓库没有根级 workspace，根目录不安装依赖）。
+
+---
+
+## 目录结构
+
+```
+mini-hot-hub/
+├── client/        # 前端（Vite + React + TS）
+├── server/        # 后端（Express + TS）
+├── PRD.md         # 产品需求
+├── TECH_DESIGN.md # 技术设计
+├── AGENTS.md      # 开发指令
+└── README.md      # 本文件
+```
+
+---
+
+## 合规声明
+
+- 本项目为学习项目，仅供非商用。
+- 数据来源于各平台公开页面/接口，版权归原平台所有。

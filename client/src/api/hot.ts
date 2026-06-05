@@ -1,4 +1,9 @@
-import type { HotPlatform, PlatformHotError, PlatformHotSuccess } from '../types/hot';
+import type {
+  HotAggregateResponse,
+  HotPlatform,
+  PlatformHotError,
+  PlatformHotSuccess,
+} from '../types/hot';
 
 const base = import.meta.env.VITE_API_BASE_URL ?? '';
 
@@ -27,24 +32,24 @@ export async function fetchHotPlatform(
 /** @deprecated 旧命名，保留兼容，等价于 fetchHotPlatform */
 export const fetchPlatformHot = fetchHotPlatform;
 
-const ALL_PLATFORMS: HotPlatform[] = ['weibo', 'zhihu', 'bilibili'];
-
 /**
- * 一次获取三平台热榜。
- *
- * 注意：MVP 后端不提供 `GET /api/hot` 聚合接口（见 AGENTS §5.3），
- * 因此这里按文档约定用三个单平台接口并行请求实现，等价于“取全部”。
+ * 一次请求聚合接口 `GET /api/hot`，返回 { platforms: [...] }，
+ * 并按 platform 归一为 Record 便于按卡片取用。
  */
 export async function fetchAllHot(
   limit = 10,
 ): Promise<Record<HotPlatform, PlatformHotSuccess>> {
-  const results = await Promise.all(
-    ALL_PLATFORMS.map((platform) => fetchHotPlatform(platform, limit)),
-  );
+  const res = await fetch(`${base}/api/hot?limit=${limit}`);
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new HotApiError(body);
+  }
 
-  return ALL_PLATFORMS.reduce(
-    (acc, platform, index) => {
-      acc[platform] = results[index];
+  const data = (await res.json()) as HotAggregateResponse;
+
+  return data.platforms.reduce(
+    (acc, platform) => {
+      acc[platform.platform] = platform;
       return acc;
     },
     {} as Record<HotPlatform, PlatformHotSuccess>,

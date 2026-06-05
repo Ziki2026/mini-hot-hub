@@ -23,6 +23,11 @@ export interface PlatformHotError {
   message: string;
 }
 
+/** GET /api/hot 聚合接口响应 */
+export interface HotAggregateResponse {
+  platforms: PlatformHotSuccess[];
+}
+
 /** mock 里模拟单平台失败 */
 export interface MockPlatformError {
   error: true;
