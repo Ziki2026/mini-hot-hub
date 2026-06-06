@@ -81,7 +81,8 @@ npm run dev
 | GET | `/api/hot` | 一次返回三平台聚合数据 `{ platforms: [...] }` |
 | GET | `/api/hot/:source` | 单平台（`weibo` / `zhihu` / `bilibili`） |
 
-> 数据当前为 Mock；后续里程碑接入真实抓取与缓存。
+> **微博为真实抓取数据**（带进程内缓存与失败降级）；知乎 / B 站当前仍为 Mock，后续里程碑接入真实抓取。
+> 首页对三平台**并行独立请求** `/api/hot/:source`，单卡失败不影响其余卡片。开发时可加 `?refresh=1` 跳过缓存强制刷新。
 
 ---
 
@@ -100,6 +101,27 @@ npm run preview   # 本地预览构建产物
 ```
 
 生产环境前端与后端分别部署（Vercel + Railway），前端通过 `VITE_API_BASE_URL` 在**构建时**写入后端地址，浏览器跨域直连后端，需后端 CORS 放行前端域名。
+
+---
+
+## 微博真实数据接入记录（报错与解决）
+
+接入微博真实热搜**不是一次成功**，主要踩到反爬与端口冲突两类问题，记录如下，便于日后接口变更时排查。
+
+| 现象 / 报错 | 原因 | 解决方案 |
+|------|------|----------|
+| `HTTP 432`、`ok: -100`（提示需要登录） | 最初使用移动端接口 `m.weibo.cn` + 移动端 User-Agent，被反爬拦截并要求登录态 | 改用桌面端接口 `weibo.com/ajax/side/hotSearch` |
+| 换接口后仍被拦截 | 该接口需要访客 Cookie 才能正常返回 | 两步走：先 `GET https://weibo.com/` 获取访客 Cookie，再携带 Cookie 请求热搜接口 |
+| 端口冲突，两个后端抢占 3001 | 误启动了多个 `npm run dev` 残留进程 | `taskkill /PID <PID> /T /F` 清理后只保留单实例 |
+
+**最终接入方式**
+
+- 接口：`GET https://weibo.com/ajax/side/hotSearch`（桌面端，需访客 Cookie）。
+- 解析字段：`data.realtime[]` 中的 `word`（标题）、`num`（热度）、`word_scheme`（用于拼接搜索链接），实现见 `server/src/services/fetchers/weibo.ts`。
+- 失败降级：抓取异常时**不写缓存**，返回 `{ error: true, items: [], message }` 友好结构，前端据此展示错误态并提供「点击重试」。
+- 缓存：成功结果写入进程内缓存（TTL，命中打印 `[cache hit]`），有效期内不重复打上游。
+
+> 注：微博接口与反爬策略可能随时调整，若再次出现 `432` / 需要登录，优先检查 Cookie 获取是否失效、接口路径是否变更。
 
 ---
 

@@ -22,11 +22,15 @@ export async function fetchHotPlatform(
   limit = 10,
 ): Promise<PlatformHotSuccess> {
   const res = await fetch(`${base}/api/hot/${source}?limit=${limit}`);
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new HotApiError(body);
+  const body = (await res.json().catch(() => ({}))) as
+    | PlatformHotSuccess
+    | (PlatformHotError & { error?: unknown });
+
+  // 失败两种形态都视为错误：非 2xx，或 200 但带 error 标志（抓取失败降级体）。
+  if (!res.ok || (body as { error?: unknown }).error) {
+    throw new HotApiError(body as unknown as Record<string, unknown>);
   }
-  return res.json() as Promise<PlatformHotSuccess>;
+  return body as PlatformHotSuccess;
 }
 
 /** @deprecated 旧命名，保留兼容，等价于 fetchHotPlatform */

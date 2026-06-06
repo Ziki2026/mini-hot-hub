@@ -4,6 +4,7 @@ export interface HotItem {
   rank: number;
   title: string;
   url: string;
+  heat?: string | number;
 }
 
 export interface PlatformHotSuccess {

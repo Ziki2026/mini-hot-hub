@@ -1,8 +1,21 @@
 import { Router } from 'express';
 import { getCache, setCache } from '../cache/cache.js';
+import { fetchWeiboHot } from '../services/fetchers/weibo.js';
 import type { HotItem, PlatformHotSuccess, PlatformId } from '../types/hot.js';
 
 const router = Router();
+
+const PLATFORM_NAME: Record<PlatformId, string> = {
+  weibo: '微博',
+  zhihu: '知乎',
+  bilibili: 'B站',
+};
+
+const PLATFORM_FETCH_ERROR: Record<PlatformId, string> = {
+  weibo: '暂时无法获取微博热搜，请稍后再试',
+  zhihu: '暂时无法获取知乎热榜，请稍后再试',
+  bilibili: '暂时无法获取 B 站热搜，请稍后再试',
+};
 
 interface PlatformMock {
   platform: PlatformId;
@@ -82,7 +95,27 @@ function cacheKey(source: PlatformId): string {
   return `hot:${source}`;
 }
 
-router.get('/hot/:source', (req, res) => {
+/**
+ * 生成单平台最新数据：
+ * - 微博：调用真实 fetcher fetchWeiboHot()
+ * - 知乎 / B 站：暂用 Mock
+ */
+async function buildFreshPlatform(source: PlatformId): Promise<PlatformHotSuccess> {
+  if (source === 'weibo') {
+    const items = await fetchWeiboHot();
+    return {
+      platform: 'weibo',
+      platformName: PLATFORM_NAME.weibo,
+      updatedAt: new Date().toISOString(),
+      fromCache: false,
+      items,
+    };
+  }
+
+  return buildPlatformResponse(PLATFORM_MOCKS[source]);
+}
+
+router.get('/hot/:source', async (req, res) => {
   const { source } = req.params;
 
   if (!isValidPlatform(source)) {
@@ -107,9 +140,21 @@ router.get('/hot/:source', (req, res) => {
     }
   }
 
-  const fresh = buildPlatformResponse(PLATFORM_MOCKS[source]);
-  setCache(key, fresh);
-  res.json(fresh);
+  try {
+    const fresh = await buildFreshPlatform(source);
+    setCache(key, fresh);
+    res.json(fresh);
+  } catch (err) {
+    // 抓取失败不写缓存（下次请求会重试上游）；返回友好降级结构。
+    console.error(`[fetch failed] ${key}: ${err instanceof Error ? err.message : String(err)}`);
+    res.json({
+      platform: source,
+      platformName: PLATFORM_NAME[source],
+      error: true,
+      items: [],
+      message: PLATFORM_FETCH_ERROR[source],
+    });
+  }
 });
 
 export default router;
