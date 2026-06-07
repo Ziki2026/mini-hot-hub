@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { getCache, setCache } from '../cache/cache.js';
 import { fetchWeiboHot } from '../services/fetchers/weibo.js';
+import { fetchZhihuHot } from '../services/fetchers/zhihu.js';
 import type { HotItem, PlatformHotSuccess, PlatformId } from '../types/hot.js';
 
 const router = Router();
@@ -84,12 +85,14 @@ function buildPlatformResponse(mock: PlatformMock): PlatformHotSuccess {
   };
 }
 
-// 聚合接口：返回三平台数组。
-// 注意：本接口在 AGENTS §0/§5.3 中被列为 MVP 禁止项，此处按用户明确指示覆盖实现。
-router.get('/hot', (_req, res) => {
-  const platforms = PLATFORM_ORDER.map((id) => buildPlatformResponse(PLATFORM_MOCKS[id]));
-  res.json({ platforms });
-});
+// 抓取失败时的降级体：仍为 200，但带 error: true，前端据此展示错误态。
+interface PlatformErrorResponse {
+  platform: PlatformId;
+  platformName: string;
+  error: true;
+  items: [];
+  message: string;
+}
 
 function cacheKey(source: PlatformId): string {
   return `hot:${source}`;
@@ -98,7 +101,8 @@ function cacheKey(source: PlatformId): string {
 /**
  * 生成单平台最新数据：
  * - 微博：调用真实 fetcher fetchWeiboHot()
- * - 知乎 / B 站：暂用 Mock
+ * - 知乎：调用真实 fetcher fetchZhihuHot()
+ * - B 站：暂用 Mock
  */
 async function buildFreshPlatform(source: PlatformId): Promise<PlatformHotSuccess> {
   if (source === 'weibo') {
@@ -112,8 +116,71 @@ async function buildFreshPlatform(source: PlatformId): Promise<PlatformHotSucces
     };
   }
 
+  if (source === 'zhihu') {
+    const items = await fetchZhihuHot();
+    return {
+      platform: 'zhihu',
+      platformName: PLATFORM_NAME.zhihu,
+      updatedAt: new Date().toISOString(),
+      fromCache: false,
+      items,
+    };
+  }
+
   return buildPlatformResponse(PLATFORM_MOCKS[source]);
 }
+
+/**
+ * 解析单平台数据（命中缓存 → 真实抓取 → 失败降级），永不抛出。
+ * 既供单平台接口使用，也供聚合接口逐平台独立调用：
+ * 某平台失败仅返回该平台的 error 体，不影响其余平台。
+ */
+async function resolvePlatform(
+  source: PlatformId,
+  forceRefresh: boolean,
+): Promise<PlatformHotSuccess | PlatformErrorResponse> {
+  const key = cacheKey(source);
+
+  if (!forceRefresh) {
+    const cached = getCache<PlatformHotSuccess>(key);
+    if (cached) {
+      console.log(`[cache hit] ${key}`);
+      return { ...cached, fromCache: true };
+    }
+  }
+
+  try {
+    const fresh = await buildFreshPlatform(source);
+    setCache(key, fresh);
+    return fresh;
+  } catch (err) {
+    // 抓取失败不写缓存（下次请求会重试上游）；返回友好降级结构。
+    console.error(`[fetch failed] ${key}: ${err instanceof Error ? err.message : String(err)}`);
+    return {
+      platform: source,
+      platformName: PLATFORM_NAME[source],
+      error: true,
+      items: [],
+      message: PLATFORM_FETCH_ERROR[source],
+    };
+  }
+}
+
+function isForceRefresh(refresh: unknown): boolean {
+  // 仅开发用：?refresh=1 强制跳过缓存，重新生成。
+  return refresh === '1' && process.env.NODE_ENV !== 'production';
+}
+
+// 聚合接口：返回三平台数组，每个平台独立解析。
+// 单平台失败只返回该平台的 error 体（error: true），成功平台正常返回，互不影响。
+// 注意：本接口在 AGENTS §0/§5.3 中被列为 MVP 禁止项，此处按用户明确指示覆盖实现。
+router.get('/hot', async (req, res) => {
+  const forceRefresh = isForceRefresh(req.query.refresh);
+  const platforms = await Promise.all(
+    PLATFORM_ORDER.map((id) => resolvePlatform(id, forceRefresh)),
+  );
+  res.json({ platforms });
+});
 
 router.get('/hot/:source', async (req, res) => {
   const { source } = req.params;
@@ -127,34 +194,8 @@ router.get('/hot/:source', async (req, res) => {
     return;
   }
 
-  const key = cacheKey(source);
-  // 仅开发用：?refresh=1 强制跳过缓存，重新生成。
-  const forceRefresh = req.query.refresh === '1' && process.env.NODE_ENV !== 'production';
-
-  if (!forceRefresh) {
-    const cached = getCache<PlatformHotSuccess>(key);
-    if (cached) {
-      console.log(`[cache hit] ${key}`);
-      res.json({ ...cached, fromCache: true });
-      return;
-    }
-  }
-
-  try {
-    const fresh = await buildFreshPlatform(source);
-    setCache(key, fresh);
-    res.json(fresh);
-  } catch (err) {
-    // 抓取失败不写缓存（下次请求会重试上游）；返回友好降级结构。
-    console.error(`[fetch failed] ${key}: ${err instanceof Error ? err.message : String(err)}`);
-    res.json({
-      platform: source,
-      platformName: PLATFORM_NAME[source],
-      error: true,
-      items: [],
-      message: PLATFORM_FETCH_ERROR[source],
-    });
-  }
+  const result = await resolvePlatform(source, isForceRefresh(req.query.refresh));
+  res.json(result);
 });
 
 export default router;

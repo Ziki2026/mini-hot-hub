@@ -81,7 +81,7 @@ npm run dev
 | GET | `/api/hot` | 一次返回三平台聚合数据 `{ platforms: [...] }` |
 | GET | `/api/hot/:source` | 单平台（`weibo` / `zhihu` / `bilibili`） |
 
-> **微博为真实抓取数据**（带进程内缓存与失败降级）；知乎 / B 站当前仍为 Mock，后续里程碑接入真实抓取。
+> **微博、知乎为真实抓取数据**（带进程内缓存与失败降级）；B 站当前仍为 Mock，后续里程碑接入真实抓取。
 > 首页对三平台**并行独立请求** `/api/hot/:source`，单卡失败不影响其余卡片。开发时可加 `?refresh=1` 跳过缓存强制刷新。
 
 ---
@@ -122,6 +122,26 @@ npm run preview   # 本地预览构建产物
 - 缓存：成功结果写入进程内缓存（TTL，命中打印 `[cache hit]`），有效期内不重复打上游。
 
 > 注：微博接口与反爬策略可能随时调整，若再次出现 `432` / 需要登录，优先检查 Cookie 获取是否失效、接口路径是否变更。
+
+---
+
+## 知乎真实数据接入记录（报错与解决）
+
+接入知乎热榜同样**不是一次成功**，主要是鉴权与字段精度两类问题，记录如下。
+
+| 现象 / 报错 | 原因 | 解决方案 |
+|------|------|----------|
+| 桌面接口 `www.zhihu.com/api/v3/feed/topstory/hot-lists/total` → `HTTP 401`（`AuthenticationError 101`） | 匿名访问需鉴权；首页 `GET /` 直接 `302` 跳转 `/signin`，且不下发关键的 `d_c0` 访客 Cookie，无法像微博那样靠访客 Cookie 拿数据 | 改用知乎移动端 App 接口 `api.zhihu.com/topstory/hot-lists/total`，携带 App 版 User-Agent 即可匿名返回 200 + 真实热榜 |
+| 用 `target.id` 拼出的链接打不开 | `target.id` 为大整数，经 JSON 解析丢失精度（尾部被取整，如 `…7300` ≠ 真实 `…7269`） | 改为从 `target.url` 正则提取问题 id，再拼成 `https://www.zhihu.com/question/<id>` |
+
+**最终接入方式**
+
+- 接口：`GET https://api.zhihu.com/topstory/hot-lists/total`（移动端 App 接口，无需 Cookie；可选 `ZHIHU_COOKIE` 兜底）。
+- 解析字段：`data[].target.title`（标题）、`data[].detail_text`（如「241 万热度」→ heat）、从 `data[].target.url` 提取问题 id 构造网页 URL，实现见 `server/src/services/fetchers/zhihu.ts`。
+- 失败降级：与微博一致，抓取异常时不写缓存，返回 `{ error: true, items: [], message }`。
+- 聚合隔离：`GET /api/hot` 对三平台**独立解析**，知乎失败时微博 / B 站仍正常返回，失败平台单独带 `error: true`。
+
+> 注：知乎移动端接口若日后也收紧鉴权，可在 `.env` 配置 `ZHIHU_COOKIE` 兜底，或检查接口路径是否变更。
 
 ---
 
