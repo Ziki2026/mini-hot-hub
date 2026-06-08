@@ -81,8 +81,8 @@ npm run dev
 | GET | `/api/hot` | 一次返回三平台聚合数据 `{ platforms: [...] }` |
 | GET | `/api/hot/:source` | 单平台（`weibo` / `zhihu` / `bilibili`） |
 
-> **微博、知乎为真实抓取数据**（带进程内缓存与失败降级）；B 站当前仍为 Mock，后续里程碑接入真实抓取。
-> 首页对三平台**并行独立请求** `/api/hot/:source`，单卡失败不影响其余卡片。开发时可加 `?refresh=1` 跳过缓存强制刷新。
+> **三平台均为真实抓取数据**（带进程内缓存与失败降级），数据来源见下文「数据来源说明」。
+> 首页对三平台**并行独立请求** `/api/hot/:source`，单卡失败不影响其余卡片。开发时可加 `?refresh=1` 跳过缓存强制刷新（单平台接口仅刷新该平台；聚合接口 `GET /api/hot?refresh=1` 会刷新全部）。
 
 ---
 
@@ -101,6 +101,41 @@ npm run preview   # 本地预览构建产物
 ```
 
 生产环境前端与后端分别部署（Vercel + Railway），前端通过 `VITE_API_BASE_URL` 在**构建时**写入后端地址，浏览器跨域直连后端，需后端 CORS 放行前端域名。
+
+---
+
+## 数据来源说明
+
+本项目后端通过 **Node 内置 `fetch` 请求各平台公开 JSON 接口**获取热搜数据，不解析 HTML 页面，不依赖第三方公共热榜 API。前端仅请求本服务 `/api/hot/:platform`，不直连各平台域名。
+
+### 各平台数据获取方式
+
+| 平台 | 主源（JSON 接口） | 备用 / 说明 | 实现文件 |
+|------|-------------------|-------------|----------|
+| 微博 | `GET https://weibo.com/ajax/side/hotSearch` | 先 `GET https://weibo.com/` 获取访客 Cookie；可选环境变量 `WEIBO_COOKIE` | `server/src/services/fetchers/weibo.ts` |
+| 知乎 | `GET https://api.zhihu.com/topstory/hot-lists/total` | 移动端 App 接口，无需 Cookie；可选 `ZHIHU_COOKIE` | `server/src/services/fetchers/zhihu.ts` |
+| B 站 | `GET https://app.bilibili.com/x/v2/search/trending/ranking` | 热搜榜（非视频排行榜 Top100）；可选 `BILIBILI_RSSHUB_URL` 走 RSSHub JSON Feed | `server/src/services/fetchers/bilibili.ts` |
+
+各平台按平台独立缓存，key 为 `hot:weibo`、`hot:zhihu`、`hot:bilibili`。TTL 内命中缓存直接返回，**不重复请求上游**（日志可见 `[cache hit]`）。
+
+### 更新频率（缓存 TTL）
+
+| 项 | 说明 |
+|----|------|
+| 默认 TTL | **600 秒**（10 分钟） |
+| 可配置 | 环境变量 `CACHE_TTL_SECONDS`，有效范围 **300～600 秒**（不足 300 按 300、超过 600 按 600） |
+| 对用户呈现 | 接口字段 `updatedAt`（ISO 8601）表示该条缓存写入时间；前端展示「刚刚」或「更新于 x 分钟前」 |
+| 开发强制刷新 | 非生产环境可对单平台接口加 `?refresh=1` 跳过缓存重新抓取 |
+
+上游请求超时默认 **10 秒**，可通过 `FETCH_TIMEOUT_MS` 调整。
+
+### 学习项目免责声明
+
+1. **本项目为学习项目，仅供非商用**，不得用于商业运营、广告投放或任何营利性用途。
+2. 数据来源于微博、知乎、B 站等平台的**公开页面/接口**，版权归各原平台所有；本项目不主张对热榜内容的任何权利。
+3. 热榜数据经缓存与抓取策略处理，**可能存在延迟、缺失或与官方页面不一致**；请以各平台官方展示为准。
+4. 请合理控制请求频率，勿对上游接口造成压力；接口路径与反爬策略可能随时变更，本项目不保证长期可用。
+5. 本项目不收集、不存储用户个人信息；页脚合规文案与上述声明在首页固定展示。
 
 ---
 
@@ -208,5 +243,4 @@ mini-hot-hub/
 
 ## 合规声明
 
-- 本项目为学习项目，仅供非商用。
-- 数据来源于各平台公开页面/接口，版权归原平台所有。
+详见上文「[数据来源说明](#数据来源说明)」中的学习项目免责声明。首页页脚亦固定展示合规文案。
