@@ -268,12 +268,17 @@ cd client; npm run build           # tsc -b && vite build 通过，产物 dist/
 | 改了 `VITE_API_BASE_URL` 前端却没生效 | `VITE_*` 仅在**构建时**写入 bundle | 在 Vercel **Redeploy**；地址末尾不要带 `/` |
 | Railway 海外节点访问微博/知乎/B 站偶发超时或空数据 | 上游对海外 IP 反爬 / 网络抖动 | 增大 `FETCH_TIMEOUT_MS`、配置各平台 Cookie 兜底（见 §4.5） |
 
-### 5.5 线上链接（部署后填写）
+### 5.5 线上链接
 
 | 端 | 链接 |
 |----|------|
-| 前端（Vercel） | `https://<填写你的-app>.vercel.app` |
-| 后端健康检查（Railway） | `https://<填写你的-app>.up.railway.app/api/health` |
+| 前端（Vercel） | https://mini-hot-hub-liart.vercel.app |
+| 后端 API 根（Railway） | https://mini-hot-hub-production-284f.up.railway.app |
+| 后端健康检查 | https://mini-hot-hub-production-284f.up.railway.app/api/health |
+| 单平台示例 | https://mini-hot-hub-production-284f.up.railway.app/api/hot/weibo |
+
+> 部署于 2026-06-13 完成验证：前端三卡（微博/知乎/B站）均展示真实热榜，前后端经 CORS 串联成功，公网 HTTPS 可访问。
+> 关键环境变量：Vercel `VITE_API_BASE_URL` = Railway API 根地址；Railway `ALLOWED_ORIGINS` = Vercel 前端域名。
 
 ---
 
