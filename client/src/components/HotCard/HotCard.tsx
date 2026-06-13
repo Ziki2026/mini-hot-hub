@@ -1,5 +1,7 @@
 import type { CSSProperties } from 'react';
 import { useRelativeTime } from '../../hooks/useRelativeTime';
+import { formatAbsoluteUpdatedAt } from '../../utils/formatUpdatedAt';
+import { formatHeatDisplay } from '../../utils/formatHeat';
 import type { HotPlatform, PlatformHotSuccess } from '../../types/hot';
 import { HotCardSkeleton } from './HotCardSkeleton';
 import { PLATFORM_CONFIG, PLATFORM_ERROR_MESSAGE } from './platformConfig';
@@ -20,6 +22,7 @@ function getRankItemClass(rank: number): string {
 export interface HotCardProps {
   platform: HotPlatform;
   loading?: boolean;
+  retrying?: boolean;
   error?: string | null;
   data?: PlatformHotSuccess | null;
   onRetry?: () => void;
@@ -48,6 +51,7 @@ function HotCardSuccess({
 }) {
   const config = PLATFORM_CONFIG[platform];
   const updatedLabel = useRelativeTime(data.updatedAt);
+  const footerText = updatedLabel === '刚刚' ? '刚刚' : `更新 ${updatedLabel}`;
   const sourceName = data.platformName || config.sourceName;
   const isStale = data.stale === true;
 
@@ -70,7 +74,9 @@ function HotCardSuccess({
         <p className={styles.empty}>暂无数据</p>
       ) : (
         <ol className={styles.list}>
-          {data.items.map((item) => (
+          {data.items.map((item) => {
+            const heatText = formatHeatDisplay(item.heat);
+            return (
             <li key={`${item.rank}-${item.url}`} className={getRankItemClass(item.rank)}>
               <span className={styles.rank}>{item.rank}</span>
               <div className={styles.itemMain}>
@@ -83,16 +89,20 @@ function HotCardSuccess({
                 >
                   {item.title}
                 </a>
-                {item.heat != null && item.heat !== '' && (
-                  <span className={styles.heat}>{item.heat}</span>
-                )}
+                {heatText && <span className={styles.heat}>{heatText}</span>}
               </div>
             </li>
-          ))}
+            );
+          })}
         </ol>
       )}
 
-      <footer className={styles.footer}>{updatedLabel}</footer>
+      <footer
+        className={styles.footer}
+        title={formatAbsoluteUpdatedAt(data.updatedAt) || undefined}
+      >
+        {footerText}
+      </footer>
     </article>
   );
 }
@@ -100,10 +110,12 @@ function HotCardSuccess({
 function HotCardError({
   platform,
   message,
+  retrying = false,
   onRetry,
 }: {
   platform: HotPlatform;
   message: string;
+  retrying?: boolean;
   onRetry?: () => void;
 }) {
   const config = PLATFORM_CONFIG[platform];
@@ -117,8 +129,14 @@ function HotCardError({
       <div className={styles.errorBody}>
         <p className={styles.error}>{message}</p>
         {onRetry && (
-          <button type="button" className={styles.retryButton} onClick={onRetry}>
-            点击重试
+          <button
+            type="button"
+            className={styles.retryButton}
+            onClick={onRetry}
+            disabled={retrying}
+            aria-busy={retrying}
+          >
+            {retrying ? '重试中…' : '点击重试'}
           </button>
         )}
       </div>
@@ -129,6 +147,7 @@ function HotCardError({
 export function HotCard({
   platform,
   loading = false,
+  retrying = false,
   error = null,
   data = null,
   onRetry,
@@ -142,6 +161,7 @@ export function HotCard({
       <HotCardError
         platform={platform}
         message={error}
+        retrying={retrying}
         onRetry={onRetry}
       />
     );
@@ -155,6 +175,7 @@ export function HotCard({
     <HotCardError
       platform={platform}
       message={PLATFORM_ERROR_MESSAGE[platform]}
+      retrying={retrying}
       onRetry={onRetry}
     />
   );

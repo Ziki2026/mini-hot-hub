@@ -1,22 +1,44 @@
 import styles from './Footer.module.css';
 
-const COMPLIANCE_LINES = [
-  '本项目为学习项目，仅供非商用，不作任何商业用途。',
-  '热搜数据来源于微博、知乎、B 站等平台的公开页面或接口，标题与链接版权归各原平台所有。',
-  '本项目不收集、存储访客个人隐私信息；请合理使用，遵守各平台服务条款与 robots 协议。',
-] as const;
+const DEFAULT_CACHE_TTL_MINUTES = 10;
+const DEFAULT_CONTACT_EMAIL = 'info@normestar.net';
+
+function getCacheTtlMinutes(): number {
+  const raw = import.meta.env.VITE_CACHE_TTL_MINUTES;
+  const parsed = raw != null ? Number(raw) : NaN;
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : DEFAULT_CACHE_TTL_MINUTES;
+}
+
+function getContactEmail(): string {
+  const email = import.meta.env.VITE_CONTACT_EMAIL?.trim();
+  return email || DEFAULT_CONTACT_EMAIL;
+}
 
 export function Footer() {
   const githubUrl = import.meta.env.VITE_GITHUB_REPO_URL;
+  const cacheTtlMinutes = getCacheTtlMinutes();
+  const contactEmail = getContactEmail();
+
+  const complianceLines = [
+    '本站为个人学习项目，仅供学习交流，不作任何商业用途。',
+    '数据来源于微博、知乎、B 站等平台的公开信息，非各平台官方发布。',
+    `榜单数据约每 ${cacheTtlMinutes} 分钟更新一次（与服务端缓存周期一致）。`,
+  ] as const;
 
   return (
     <footer className={styles.footer}>
       <ul className={styles.list}>
-        {COMPLIANCE_LINES.map((text) => (
+        {complianceLines.map((text) => (
           <li key={text} className={styles.line}>
             {text}
           </li>
         ))}
+        <li className={styles.line}>
+          如有侵权或违规内容，请联系：
+          <a className={styles.link} href={`mailto:${contactEmail}`}>
+            {contactEmail}
+          </a>
+        </li>
         {githubUrl && (
           <li className={styles.line}>
             <a

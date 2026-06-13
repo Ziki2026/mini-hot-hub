@@ -1,9 +1,13 @@
 import type {
   HotAggregateResponse,
   HotPlatform,
+  PlatformCardState,
+  PlatformHotEntry,
   PlatformHotError,
+  PlatformHotFetchError,
   PlatformHotSuccess,
 } from '../types/hot';
+import { PLATFORM_ERROR_MESSAGE } from '../components/HotCard/platformConfig';
 
 const base = import.meta.env.VITE_API_BASE_URL ?? '';
 
@@ -17,16 +21,44 @@ export class HotApiError extends Error {
   }
 }
 
+function buildQuery(limit: number, refresh: boolean): string {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (refresh && import.meta.env.DEV) {
+    params.set('refresh', '1');
+  }
+  return params.toString();
+}
+
+function isFetchError(entry: PlatformHotEntry): entry is PlatformHotFetchError {
+  return 'error' in entry && entry.error === true;
+}
+
+export function entryToCardState(entry: PlatformHotEntry): PlatformCardState {
+  if (isFetchError(entry)) {
+    return {
+      loading: false,
+      error: entry.message || PLATFORM_ERROR_MESSAGE[entry.platform],
+      data: null,
+    };
+  }
+
+  return {
+    loading: false,
+    error: null,
+    data: entry,
+  };
+}
+
 export async function fetchHotPlatform(
   source: HotPlatform,
   limit = 10,
+  refresh = false,
 ): Promise<PlatformHotSuccess> {
-  const res = await fetch(`${base}/api/hot/${source}?limit=${limit}`);
+  const res = await fetch(`${base}/api/hot/${source}?${buildQuery(limit, refresh)}`);
   const body = (await res.json().catch(() => ({}))) as
     | PlatformHotSuccess
     | (PlatformHotError & { error?: unknown });
 
-  // 失败两种形态都视为错误：非 2xx，或 200 但带 error 标志（抓取失败降级体）。
   if (!res.ok || (body as { error?: unknown }).error) {
     throw new HotApiError(body as unknown as Record<string, unknown>);
   }
@@ -36,26 +68,24 @@ export async function fetchHotPlatform(
 /** @deprecated 旧命名，保留兼容，等价于 fetchHotPlatform */
 export const fetchPlatformHot = fetchHotPlatform;
 
-/**
- * 一次请求聚合接口 `GET /api/hot`，返回 { platforms: [...] }，
- * 并按 platform 归一为 Record 便于按卡片取用。
- */
+/** 一次请求聚合接口 GET /api/hot，按 platform 归一为卡片状态。 */
 export async function fetchAllHot(
   limit = 10,
-): Promise<Record<HotPlatform, PlatformHotSuccess>> {
-  const res = await fetch(`${base}/api/hot?limit=${limit}`);
+  refresh = false,
+): Promise<Record<HotPlatform, PlatformCardState>> {
+  const res = await fetch(`${base}/api/hot?${buildQuery(limit, refresh)}`);
+  const body = (await res.json().catch(() => ({}))) as HotAggregateResponse | Record<string, unknown>;
+
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new HotApiError(body);
+    throw new HotApiError(body as Record<string, unknown>);
   }
 
-  const data = (await res.json()) as HotAggregateResponse;
+  const data = body as HotAggregateResponse;
+  const initial = {} as Record<HotPlatform, PlatformCardState>;
 
-  return data.platforms.reduce(
-    (acc, platform) => {
-      acc[platform.platform] = platform;
-      return acc;
-    },
-    {} as Record<HotPlatform, PlatformHotSuccess>,
-  );
+  for (const entry of data.platforms ?? []) {
+    initial[entry.platform] = entryToCardState(entry);
+  }
+
+  return initial;
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { fetchHotPlatform, HotApiError } from '../api/hot';
+import { fetchAllHot, fetchHotPlatform, HotApiError } from '../api/hot';
 import { PLATFORM_ERROR_MESSAGE } from '../components/HotCard/platformConfig';
 import type { HotPlatform, PlatformCardState } from '../types/hot';
 
@@ -15,9 +15,19 @@ function createInitialCards(): Record<HotPlatform, PlatformCardState> {
   );
 }
 
-async function loadCard(platform: HotPlatform): Promise<PlatformCardState> {
+function createEmptyCards(): Record<HotPlatform, PlatformCardState> {
+  return HOT_PLATFORMS.reduce(
+    (acc, platform) => {
+      acc[platform] = { loading: false, error: null, data: null };
+      return acc;
+    },
+    {} as Record<HotPlatform, PlatformCardState>,
+  );
+}
+
+async function loadCard(platform: HotPlatform, refresh = false): Promise<PlatformCardState> {
   try {
-    const data = await fetchHotPlatform(platform);
+    const data = await fetchHotPlatform(platform, 10, refresh);
     return { loading: false, error: null, data };
   } catch (err) {
     const message = err instanceof HotApiError ? err.message : PLATFORM_ERROR_MESSAGE[platform];
@@ -26,49 +36,89 @@ async function loadCard(platform: HotPlatform): Promise<PlatformCardState> {
 }
 
 export function useHotList() {
-  const [loading, setLoading] = useState(true);
+  const [refreshingAll, setRefreshingAll] = useState(false);
   const [cards, setCards] = useState(createInitialCards);
 
-  const reload = useCallback(async () => {
-    setLoading(true);
-    setCards(createInitialCards());
+  const loading = HOT_PLATFORMS.some((platform) => cards[platform].loading);
 
-    try {
-      // 文档约定：三平台并行独立请求，单卡失败不影响其余。
-      const entries = await Promise.all(
-        HOT_PLATFORMS.map(async (platform) => [platform, await loadCard(platform)] as const),
-      );
-
-      setCards(
-        entries.reduce(
-          (acc, [platform, state]) => {
-            acc[platform] = state;
-            return acc;
-          },
-          {} as Record<HotPlatform, PlatformCardState>,
-        ),
-      );
-    } finally {
-      setLoading(false);
-    }
+  const loadAllParallel = useCallback(async (refresh = false) => {
+    await Promise.all(
+      HOT_PLATFORMS.map(async (platform) => {
+        const state = await loadCard(platform, refresh);
+        setCards((prev) => ({
+          ...prev,
+          [platform]: state,
+        }));
+      }),
+    );
   }, []);
 
   const reloadPlatform = useCallback(async (platform: HotPlatform) => {
     setCards((prev) => ({
       ...prev,
-      [platform]: { loading: true, error: null, data: prev[platform].data },
+      [platform]: {
+        loading: false,
+        retrying: true,
+        error: prev[platform].error,
+        data: prev[platform].data,
+      },
     }));
 
-    const state = await loadCard(platform);
+    const state = await loadCard(platform, true);
     setCards((prev) => ({
       ...prev,
-      [platform]: state,
+      [platform]: { ...state, retrying: false },
     }));
   }, []);
 
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  const reloadAll = useCallback(async () => {
+    setRefreshingAll(true);
 
-  return { loading, cards, reload, reloadPlatform, platforms: HOT_PLATFORMS };
+    try {
+      const next = await fetchAllHot(10, true);
+      setCards((prev) =>
+        HOT_PLATFORMS.reduce(
+          (acc, platform) => {
+            acc[platform] = next[platform] ?? prev[platform];
+            return acc;
+          },
+          createEmptyCards(),
+        ),
+      );
+    } catch (err) {
+      const message = err instanceof HotApiError ? err.message : '刷新失败，请稍后再试';
+      setCards((prev) =>
+        HOT_PLATFORMS.reduce(
+          (acc, platform) => {
+            if (prev[platform].data) {
+              acc[platform] = prev[platform];
+            } else {
+              acc[platform] = {
+                loading: false,
+                error: message,
+                data: null,
+              };
+            }
+            return acc;
+          },
+          createEmptyCards(),
+        ),
+      );
+    } finally {
+      setRefreshingAll(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAllParallel(false);
+  }, [loadAllParallel]);
+
+  return {
+    loading,
+    refreshingAll,
+    cards,
+    reloadPlatform,
+    reloadAll,
+    platforms: HOT_PLATFORMS,
+  };
 }

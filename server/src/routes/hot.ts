@@ -1,5 +1,9 @@
 import { Router } from 'express';
 import { getCache, setCache } from '../cache/cache.js';
+import {
+  shouldBypassCache,
+  throwIfDevMockFail,
+} from '../config/devFail.js';
 import { fetchBilibiliHot } from '../services/fetchers/bilibili.js';
 import { fetchWeiboHot } from '../services/fetchers/weibo.js';
 import { fetchZhihuHot } from '../services/fetchers/zhihu.js';
@@ -45,6 +49,8 @@ function cacheKey(source: PlatformId): string {
  * - B 站：调用真实 fetcher fetchBilibiliHot()
  */
 async function buildFreshPlatform(source: PlatformId): Promise<PlatformHotSuccess> {
+  throwIfDevMockFail(source);
+
   if (source === 'weibo') {
     const items = await fetchWeiboHot();
     return {
@@ -88,7 +94,7 @@ async function resolvePlatform(
 ): Promise<PlatformHotSuccess | PlatformErrorResponse> {
   const key = cacheKey(source);
 
-  if (!forceRefresh) {
+  if (!shouldBypassCache(source, forceRefresh)) {
     const cached = getCache<PlatformHotSuccess>(key);
     if (cached) {
       console.log(`[cache hit] ${key}`);

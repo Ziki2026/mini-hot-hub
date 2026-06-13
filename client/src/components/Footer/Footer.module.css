@@ -25,6 +25,7 @@
   color: #666;
   text-decoration: underline;
   text-underline-offset: 2px;
+  margin-left: 4px;
 }
 
 .link:hover {

@@ -25,12 +25,55 @@
   color: #666;
 }
 
+.refreshAllButton {
+  display: inline-block;
+  margin-top: 16px;
+  padding: 8px 20px;
+  font-size: 14px;
+  color: #333;
+  background: #fff;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.refreshAllButton:hover:not(:disabled) {
+  border-color: #999;
+  background: #fafafa;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 6%);
+}
+
+.refreshAllButton:focus-visible {
+  outline: 2px solid #666;
+  outline-offset: 2px;
+}
+
+.refreshAllButton:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
 .grid {
   flex: 1;
   display: grid;
   grid-template-columns: 1fr;
-  gap: 20px;
+  gap: 24px;
   align-items: stretch;
+}
+
+@media (max-width: 767px) {
+  .page {
+    padding: 20px 12px 28px;
+  }
+
+  .header {
+    margin-bottom: 24px;
+  }
+
+  .grid {
+    gap: 28px;
+  }
 }
 
 .loadingWrap {

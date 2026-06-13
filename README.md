@@ -104,6 +104,179 @@ npm run preview   # 本地预览构建产物
 
 ---
 
+## 4. 部署说明（Day 19 草稿）
+
+### 4.1 部署前检查表
+
+上线前逐项确认（≥5 项）：
+
+| # | 检查项 | 开发环境 | 生产环境 |
+|---|--------|----------|----------|
+| 1 | **前端构建** | `cd client && npm run build` 成功，生成 `client/dist/` | Vercel Build Command 同上 |
+| 2 | **后端构建与启动** | `cd server && npm run build && npm start` 可监听 | Railway Start：`npm run build && npm start` |
+| 3 | **API 地址** | `VITE_API_BASE_URL` 留空，走 Vite 代理 | 构建时填入 Railway HTTPS 地址，如 `https://xxx.up.railway.app` |
+| 4 | **CORS** | 默认放行 `http://localhost:5173` | 后端 `ALLOWED_ORIGINS` 填 Vercel 域名（逗号分隔） |
+| 5 | **端口** | 后端 `3001`，前端 `5173` | Railway 注入 `PORT`；Vercel 托管静态文件 |
+| 6 | **缓存 TTL** | `CACHE_TTL_SECONDS` 300～600（默认 600） | 与页脚「约 10 分钟更新」文案一致 |
+| 7 | **健康检查** | `GET /api/health` → `{ status: 'ok' }` | 部署后 curl 公网 `/api/health` |
+| 8 | **敏感信息** | `.env` 不提交 Git | 生产禁用 Mock；Cookie 仅环境变量 |
+| 9 | **三平台数据** | 本地三卡均有真实数据 | 公网 HTTPS 三平台非 Mock |
+| 10 | **合规页脚** | 学习声明、非官方数据、联系邮箱 | 首页页脚固定展示 |
+
+### 4.2 前端准备（Vercel）
+
+```bash
+cd client
+npm install
+npm run build
+```
+
+- 构建产物目录：`client/dist/`（含 `index.html` 与 `assets/`）
+- 本地预览：`npm run preview` → 默认 http://localhost:4173
+- **关键环境变量**（Vercel 项目 Settings → Environment Variables，**构建时**生效）：
+
+| 变量 | 开发 | 生产 |
+|------|------|------|
+| `VITE_API_BASE_URL` | 留空 | Railway 后端 HTTPS 根地址 |
+| `VITE_CACHE_TTL_MINUTES` | 10 | 与后端 TTL 一致（分钟） |
+| `VITE_CONTACT_EMAIL` | 可选 | 页脚联系邮箱 |
+
+> `VITE_*` 变量在 `npm run build` 时写入 JS bundle，改后需**重新构建**才生效。
+
+**Vercel 配置建议**
+
+| 项 | 值 |
+|----|-----|
+| Root Directory | `client` |
+| Build Command | `npm run build` |
+| Output Directory | `dist` |
+| Install Command | `npm install` |
+
+### 4.3 后端准备（Railway）
+
+```bash
+cd server
+npm install
+npm run build
+npm start
+```
+
+- 启动入口：`node dist/index.js`（即 `npm start`）
+- 本地验证：http://localhost:3001/api/health
+
+**关键环境变量**（Railway Variables）：
+
+| 变量 | 说明 | 示例 |
+|------|------|------|
+| `PORT` | 监听端口 | Railway 自动注入 |
+| `NODE_ENV` | 运行环境 | `production` |
+| `CACHE_TTL_SECONDS` | 缓存 TTL（秒） | `600`（300～600） |
+| `ALLOWED_ORIGINS` | CORS 白名单（逗号分隔） | `https://your-app.vercel.app` |
+| `FETCH_TIMEOUT_MS` | 上游超时 | `10000` |
+
+可选：`WEIBO_COOKIE`、`ZHIHU_COOKIE`、`BILIBILI_RSSHUB_URL`（上游失败时兜底）。
+
+**Railway 配置建议**
+
+| 项 | 值 |
+|----|-----|
+| Root Directory | `server` |
+| Build Command | `npm run build` |
+| Start Command | `npm start` |
+
+### 4.4 部署顺序
+
+1. 先部署 **Railway 后端**，拿到公网 HTTPS 地址
+2. 将地址写入 Vercel 的 `VITE_API_BASE_URL`，再部署 **Vercel 前端**
+3. 在后端 `ALLOWED_ORIGINS` 加入 Vercel 域名
+4. 浏览器访问 Vercel 首页，DevTools 确认三平台 `/api/hot/*` 200
+
+### 4.5 海外节点风险（Q4）
+
+Railway 默认区域可能为海外节点，访问微博/知乎/B 站上游偶发超时或空数据。若生产三平台频繁失败：
+
+- 检查 Railway 区域与上游可达性
+- 适当增大 `FETCH_TIMEOUT_MS`
+- 可选配置各平台 Cookie 环境变量兜底
+- 文档与页脚已声明数据延迟/非官方，请以各平台官方为准
+
+### 4.6 根目录快捷脚本（可选）
+
+仓库根目录 `package.json` 提供：
+
+```bash
+npm run dev:server    # 启动后端
+npm run dev:client    # 启动前端
+npm run build:client  # 前端构建
+npm run build:server  # 后端编译
+npm run start:server  # 后端生产启动（需先 build）
+```
+
+---
+
+## 5. Day 20 部署上线实录（Vercel + Railway）
+
+> 目标：获得公网 HTTPS 链接，他人可访问。前端托管 Vercel，后端托管 Railway，浏览器经 CORS 直连后端。
+
+### 5.1 为部署新增的配置文件
+
+| 文件 | 作用 |
+|------|------|
+| `server/railway.json` | 固定 Railway 构建/启动命令、健康检查路径 `/api/health`、失败重启策略 |
+| `server/.nvmrc` + `server/package.json#engines` | 锁定 Node ≥20（本地 v24），避免平台默认版本与 TS 6 / ES2023 产物不兼容 |
+| `client/vercel.json` | 指定 Vite 框架、`dist` 产物目录、SPA `rewrites`（任意路径回退 `index.html`） |
+| `client/package.json#engines` | 同步锁定 Node ≥20 |
+
+### 5.2 上线前本地验证（已通过）
+
+```powershell
+# 后端：编译 + 以 production 启动 + 健康检查
+cd server; npm run build            # tsc 通过，产物 dist/index.js
+$env:NODE_ENV="production"; $env:PORT="3999"; node dist/index.js
+# 另开终端：Invoke-WebRequest http://localhost:3999/api/health → 200 {"status":"ok"}
+
+# 前端：生产构建
+cd client; npm run build           # tsc -b && vite build 通过，产物 dist/
+```
+
+### 5.3 部署步骤（按此顺序执行）
+
+1. **推送代码到 GitHub**（仓库：`Ziki2026/mini-hot-hub`，分支 `master`）。
+2. **后端（Railway）**：New Project → Deploy from GitHub repo → 选本仓库。
+   - **Root Directory**：`server`
+   - Build / Start：已由 `server/railway.json` 提供（`npm run build` / `npm start`）
+   - **Variables**：`NODE_ENV=production`、`CACHE_TTL_SECONDS=600`、`FETCH_TIMEOUT_MS=10000`（`PORT` 由平台注入）
+   - Settings → Networking → **Generate Domain**，记下形如 `https://xxx.up.railway.app`
+   - 验证：浏览器打开 `https://xxx.up.railway.app/api/health` 应返回 `{"status":"ok"}`
+3. **前端（Vercel）**：Add New Project → Import 本仓库。
+   - **Root Directory**：`client`（Framework 自动识别 Vite，配置已在 `client/vercel.json`）
+   - **Environment Variables**：`VITE_API_BASE_URL` = 上一步 Railway 地址（**末尾不要多余斜杠**）；可选 `VITE_GITHUB_REPO_URL`、`VITE_CACHE_TTL_MINUTES=10`、`VITE_CONTACT_EMAIL`
+   - Deploy，获得 `https://xxx.vercel.app`
+4. **回填 CORS**：在 Railway 的 `ALLOWED_ORIGINS` 填入 Vercel 域名（逗号分隔，可含 preview 域名），后端自动重启。
+5. **串联验证**：浏览器打开 Vercel 站点 → F12 Network 确认三条 `/api/hot/:platform` 均为 **200**，三卡有真实数据。
+   - `VITE_API_BASE_URL` 在**构建时**注入，改后需在 Vercel **Redeploy** 才生效。
+
+> 提示：若手动部署遇阻，Railway 支持把 GitHub 仓库链接交给其官方 Agent 自动部署；Root Directory 仍需设为 `server`。
+
+### 5.4 踩坑记录
+
+| 现象 / 风险 | 原因 | 解决 |
+|------|------|------|
+| 本地用 `test -d` / `&&` 校验目录报 `InvalidEndOfLine` | 终端是 Windows **PowerShell**，不支持 Bash 语法 | 改用 `Test-Path`、`;` 分隔与 PowerShell 原生命令 |
+| 担心平台 Node 版本过低导致 `tsc`（TS 6 / 产物 ES2023）构建失败 | Railway/Vercel 默认 Node 版本可能低于本地 v24 | 新增 `.nvmrc=22` 与 `engines.node>=20` 显式锁定 |
+| 生产前端调用后端报 **CORS** | 后端 `ALLOWED_ORIGINS` 缺省仅放行 `http://localhost:5173` | 部署后必须把 Vercel 域名写入 `ALLOWED_ORIGINS` |
+| 改了 `VITE_API_BASE_URL` 前端却没生效 | `VITE_*` 仅在**构建时**写入 bundle | 在 Vercel **Redeploy**；地址末尾不要带 `/` |
+| Railway 海外节点访问微博/知乎/B 站偶发超时或空数据 | 上游对海外 IP 反爬 / 网络抖动 | 增大 `FETCH_TIMEOUT_MS`、配置各平台 Cookie 兜底（见 §4.5） |
+
+### 5.5 线上链接（部署后填写）
+
+| 端 | 链接 |
+|----|------|
+| 前端（Vercel） | `https://<填写你的-app>.vercel.app` |
+| 后端健康检查（Railway） | `https://<填写你的-app>.up.railway.app/api/health` |
+
+---
+
 ## 数据来源说明
 
 本项目后端通过 **Node 内置 `fetch` 请求各平台公开 JSON 接口**获取热搜数据，不解析 HTML 页面，不依赖第三方公共热榜 API。前端仅请求本服务 `/api/hot/:platform`，不直连各平台域名。

@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
-import { formatUpdatedAt } from '../utils/formatUpdatedAt';
+import { formatRelativeTime } from '../utils/formatUpdatedAt';
 
 export function useRelativeTime(updatedAt: string): string {
-  const [label, setLabel] = useState(() => formatUpdatedAt(updatedAt));
+  const [label, setLabel] = useState(() => formatRelativeTime(updatedAt));
 
   useEffect(() => {
-    setLabel(formatUpdatedAt(updatedAt));
+    setLabel(formatRelativeTime(updatedAt));
 
     const timer = window.setInterval(() => {
-      setLabel(formatUpdatedAt(updatedAt));
+      setLabel(formatRelativeTime(updatedAt));
     }, 60_000);
 
     return () => window.clearInterval(timer);

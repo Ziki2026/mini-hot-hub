@@ -23,9 +23,20 @@ export interface PlatformHotError {
   message: string;
 }
 
+/** 单平台抓取失败降级体（200 + error: true） */
+export interface PlatformHotFetchError {
+  platform: HotPlatform;
+  platformName: string;
+  error: true;
+  items: [];
+  message: string;
+}
+
+export type PlatformHotEntry = PlatformHotSuccess | PlatformHotFetchError;
+
 /** GET /api/hot 聚合接口响应 */
 export interface HotAggregateResponse {
-  platforms: PlatformHotSuccess[];
+  platforms: PlatformHotEntry[];
 }
 
 /** mock 里模拟单平台失败 */
@@ -44,6 +55,7 @@ export interface HotMockFile {
 
 export interface PlatformCardState {
   loading: boolean;
+  retrying?: boolean;
   error: string | null;
   data: PlatformHotSuccess | null;
 }
